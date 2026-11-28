@@ -5,3 +5,9 @@ config.txt
 .streamlit/secrets.toml
 __pycache__/
 .DS_Store
+.venv-*/
+.ipynb_checkpoints/
+
+# Milestone 1 reports and saved model stay local.
+/reports/
+/ACL_MS1_Enhanced_Report.pdf
