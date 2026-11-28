@@ -20,7 +20,7 @@ Run a connection check for the two online models from the `Milestone3` branch.
 
 | Task | OpenRouter model |
 | --- | --- |
-| Represent a question as numbers | `nvidia/nemotron-3.5-embed-1b:free` |
+| Represent a question as numbers | `nvidia/nemotron-3.5-embed-8b:free` |
 | Answer a question using a supplied fact | `nvidia/nemotron-3-ultra-550b-a55b:free` |
 
 ### Run locally
@@ -49,7 +49,7 @@ The first check prints how many numbers the embedding model returned. The second
 
 ## Milestone 3 · Intent recognition
 
-The intent classifier decides which F1 question type the user is asking about. It returns the intent and the reason for the decision. The default uses keyword and phrase patterns. Add `--method embedding` to compare the same question with the development examples using Nemotron 3.5 Embed 1B through OpenRouter.
+The intent classifier decides which F1 question type the user is asking about. It returns the intent and the reason for the decision. The default uses keyword and phrase patterns. Add `--method embedding` to compare the same question with the development examples using Nemotron 3.5 Embed 8B through OpenRouter. Use `--embedding-model nemotron-1b` or `--embedding-model minilm` to select a comparison model.
 
 ```bash
 python -m src.intent_classifier "How often did Leclerc finish in the top three in 2022?"
@@ -59,17 +59,27 @@ python -m src.intent_classifier "And in 2023?" --previous-question "How many pod
 
 Both approaches reuse the last supported intent for a follow-up without a new intent. Explicit unsupported topics are routed to the out-of-scope response. An unclear question asks for clarification. In the embedding approach, the best cosine similarity and its lead over the next distinct intent must both meet the cutoffs.
 
-The workbook's 40 development questions informed the rules and the embedding approach. The 38 standalone questions form the embedding reference set. The other two illustrate follow-up behavior. Leave-one-out checks on the development examples set the minimum similarity to 0.45 and the minimum margin to 0.04.
+The workbook's 40 development questions informed the rules and the embedding approach. The 38 standalone questions form the embedding reference set. The other two illustrate follow-up behavior. For each embedding model, leave-one-out checks on development questions select the minimum cosine similarity and the minimum lead over the next distinct intent.
 
-On the separate 50-question set, the rule-based approach got 48 correct, with two clarifications and zero incorrect routes. The embedding approach got 22 correct, with 26 clarifications and two incorrect routes. Clarifications count as incorrect for intent accuracy. The rules are the default because they handled more reserved questions correctly and require no API request.
+| Method | Correct out of 50 | Wrong intents | Clarifications | Minimum cosine / margin |
+| --- | ---: | ---: | ---: | --- |
+| Keyword and phrase rules | 48 (96%) | 0 | 2 | — |
+| Nemotron 3.5 Embed 1B | 22 (44%) | 2 | 26 | 0.45 / 0.04 |
+| Nemotron 3.5 Embed 8B | 37 (74%) | 4 | 9 | 0.40 / 0.02 |
+| MiniLM `all-MiniLM-L6-v2` | 11 (22%) | 0 | 39 | 0.70 / 0.10 |
 
-Run the comparison with the OpenRouter key configured.
+All rows use the same 50 evaluation questions for comparison. Clarifications count as incorrect for intent accuracy. The rules are the default because they handled the most questions correctly without an API request. The 8B model is the embedding default because it made 15 more correct decisions than the 1B model, with two additional wrong intents.
+
+Run the OpenRouter comparisons with your key configured. MiniLM runs locally and downloads its pinned model weights the first time they are needed.
 
 ```bash
-python -m src.evaluate_intents
+python -m src.evaluate_intents --embedding-model nemotron-8b
+python -m src.evaluate_intents --embedding-model nemotron-1b
+python -m pip install -r requirements-embeddings.txt
+python -m src.evaluate_intents --embedding-model minilm
 ```
 
-The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and both confusion matrices. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
+The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and confusion matrices. The 1B results are at that location and the 8B and MiniLM results are in their named subfolders. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
 
 ## Milestone 2 · Knowledge graph
 

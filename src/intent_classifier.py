@@ -10,6 +10,7 @@ import re
 import tempfile
 import unicodedata
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import requests
@@ -22,6 +23,14 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "evaluation" / "intent_examples.csv"
 RESULTS = ROOT / "reports" / "intent_classification"
 OUT_OF_SCOPE = "Out of scope"
+MINILM_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+MINILM_REVISION = "c9745ed1d9f207416be6d2e6f8de32d1f16199bf"
+EMBEDDING_MODELS = {
+    "nemotron-1b": "nvidia/nemotron-3.5-embed-1b:free",
+    "nemotron-8b": EMBEDDING_MODEL,
+    "minilm": MINILM_MODEL,
+}
+DEFAULT_EMBEDDING_MODEL = "nemotron-8b"
 
 PODIUM = r"\b(?:podiums?|rostrum|top three|top 3|first three|first second (?:and |or )?third|p1 .*p3|winner and the next two)\b"
 PREDICTION = r"\b(?:predict\w*|probabilit\w*|chances?|odds|estimat\w*|how likely|pre race|forecast)\b"
@@ -142,7 +151,26 @@ def unit_vector(vector):
     return [value / length for value in vector]
 
 
-def embed_questions(questions):
+@lru_cache(maxsize=1)
+def load_minilm():
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError as error:
+        raise ValueError("Install requirements-embeddings.txt to run MiniLM.") from error
+    # Reuse the weights offline when this exact revision is already installed.
+    settings = {"revision": MINILM_REVISION, "device": "cpu"}
+    try:
+        return SentenceTransformer(MINILM_MODEL, local_files_only=True, **settings)
+    except OSError:
+        return SentenceTransformer(MINILM_MODEL, **settings)
+
+
+def embed_questions(questions, model=DEFAULT_EMBEDDING_MODEL):
+    if model == "minilm":
+        matrix = load_minilm().encode(questions, normalize_embeddings=True, show_progress_bar=False)
+        return matrix.tolist()
+
+    model_id = EMBEDDING_MODELS[model]
     load_dotenv(ROOT / ".env", interpolate=False)
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
@@ -151,7 +179,7 @@ def embed_questions(questions):
     for start in range(0, len(questions), 16):
         batch = questions[start:start + 16]
         result = request_model(key, "embeddings", {
-            "model": EMBEDDING_MODEL, "input": batch, "encoding_format": "float",
+            "model": model_id, "input": batch, "encoding_format": "float",
         })
         try:
             entries = sorted(result["data"], key=lambda item: item["index"])
@@ -163,12 +191,15 @@ def embed_questions(questions):
     return vectors
 
 
-def cached_embeddings(questions, name):
-    fingerprint = hashlib.sha256(json.dumps([EMBEDDING_MODEL, questions]).encode()).hexdigest()
+def cached_embeddings(questions, name, model=DEFAULT_EMBEDDING_MODEL):
+    model_id = EMBEDDING_MODELS[model]
+    if model == "minilm":
+        model_id += "@" + MINILM_REVISION
+    fingerprint = hashlib.sha256(json.dumps([model_id, questions]).encode()).hexdigest()
     path = RESULTS / "cache" / f"{name}-{fingerprint}.json"
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
-    vectors = embed_questions(questions)
+    vectors = embed_questions(questions, model)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
         json.dump(vectors, file, separators=(",", ":"))
@@ -200,10 +231,11 @@ def apply_thresholds(ranked, min_score, min_margin):
 
 
 class EmbeddingClassifier:
-    def __init__(self):
+    def __init__(self, model=DEFAULT_EMBEDDING_MODEL):
+        self.model = model
         # Short follow-ups belong to the context logic, where their meaning is available.
         standalone = [item for item in read_questions(EXAMPLES) if not item.prior_turns]
-        vectors = cached_embeddings([item.question for item in standalone], "examples")
+        vectors = cached_embeddings([item.question for item in standalone], "examples", model)
         self.references = list(zip(standalone, vectors, strict=True))
         self.min_score, self.min_margin = self.calibrate()
 
@@ -230,7 +262,7 @@ class EmbeddingClassifier:
         if not text:
             return Decision(None, "empty_question")
         if vector is None:
-            vector = embed_questions([question])[0]
+            vector = embed_questions([question], self.model)[0]
         return apply_thresholds(rank_intents(vector, self.references), self.min_score, self.min_margin)
 
 
@@ -243,16 +275,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question")
     parser.add_argument("--method", choices=("rules", "embedding"), default="rules")
+    parser.add_argument("--embedding-model", choices=EMBEDDING_MODELS, default=DEFAULT_EMBEDDING_MODEL,
+                        help="Select the model used with --method embedding.")
     parser.add_argument("--previous-question", action="append", default=[],
                         help="Repeat to replay earlier user messages in order.")
     args = parser.parse_args()
     try:
-        classify = classify_rules if args.method == "rules" else EmbeddingClassifier().classify
+        classify = classify_rules if args.method == "rules" else EmbeddingClassifier(args.embedding_model).classify
         previous = None
         for question in args.previous_question:
             previous = remember(previous, classify(question, previous))
         decision = classify(args.question, previous)
-    except (requests.RequestException, ValueError) as error:
+    except (requests.RequestException, OSError, ValueError) as error:
         parser.exit(1, f"Intent check failed: {error}\n")
     print(json.dumps(asdict(decision), indent=2))
     if decision.intent is None:
