@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 
 EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b:free"
-CHAT_MODEL = "google/gemma-4-31b-it:free"
+CHAT_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 QUESTION = "How many podiums did Driver A earn in the sample season?"
 
 

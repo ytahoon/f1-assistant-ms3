@@ -20,7 +20,7 @@ Run a connection check for the two online models from the `Milestone3` branch.
 | Task | OpenRouter model |
 | --- | --- |
 | Represent a question as numbers | `nvidia/nemotron-3.5-embed-1b:free` |
-| Answer a question using a supplied fact | `google/gemma-4-31b-it:free` |
+| Answer a question using a supplied fact | `nvidia/nemotron-3-ultra-550b-a55b:free` |
 
 ### Run locally
 
@@ -44,7 +44,7 @@ The script also accepts an exported `OPENROUTER_API_KEY`. Git ignores `.env` and
 python src/check_openrouter.py
 ```
 
-The first check prints how many numbers the embedding model returned. The second gives Gemma a fictional row where Driver A earned three podiums and checks that it answers `3`. Both checks must print `OK`. This setup test uses one request per model and runs independently of Neo4j.
+The first check prints how many numbers the embedding model returned. The second gives Nemotron 3 Ultra a fictional row where Driver A earned three podiums and checks that it answers `3`. Both checks must print `OK`. This setup test uses one request per model and runs independently of Neo4j.
 
 ## Milestone 2 · Knowledge graph
 
