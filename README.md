@@ -7,7 +7,8 @@
 | `Data/` | The 14 source CSVs and their SHA-256 checksum manifest |
 | `Notebook0_Enhanced_Recovered.ipynb` | Milestone 1 analysis notebook |
 | `graph/` | Milestone 2 Neo4j loader and Cypher queries |
-| `src/` | Notebook runner, report builder, audit, prediction helper and OpenRouter check |
+| `src/` | Intent classifiers, notebook runner, report builder, audit, prediction helper and OpenRouter check |
+| `evaluation/` | Development examples and reserved intent evaluation questions from the Milestone 3 workbook |
 | `reports/` | Local report PDF, analysis outputs, figures and saved model |
 | `.env` and `config.txt` | Local OpenRouter and Neo4j credentials at the project root |
 
@@ -45,6 +46,30 @@ python src/check_openrouter.py
 ```
 
 The first check prints how many numbers the embedding model returned. The second gives Nemotron 3 Ultra a fictional row where Driver A earned three podiums and checks that it answers `3`. Both checks must print `OK`. This setup test uses one request per model and runs independently of Neo4j.
+
+## Milestone 3 · Intent recognition
+
+The intent classifier decides which F1 question type the user is asking about. It returns the intent and the reason for the decision. The default uses keyword and phrase patterns. Add `--method embedding` to compare the same question with the development examples using Nemotron 3.5 Embed 1B through OpenRouter.
+
+```bash
+python -m src.intent_classifier "How often did Leclerc finish in the top three in 2022?"
+python -m src.intent_classifier "Who stood on the podium at the 2021 Monaco GP?" --method embedding
+python -m src.intent_classifier "And in 2023?" --previous-question "How many podiums did Leclerc earn in 2022?"
+```
+
+Both approaches reuse the last supported intent for a follow-up without a new intent. Explicit unsupported topics are routed to the out-of-scope response. An unclear question asks for clarification. In the embedding approach, the best cosine similarity and its lead over the next distinct intent must both meet the cutoffs.
+
+The workbook's 40 development questions informed the rules and the embedding approach. The 38 standalone questions form the embedding reference set. The other two illustrate follow-up behavior. Leave-one-out checks on the development examples set the minimum similarity to 0.45 and the minimum margin to 0.04.
+
+On the separate 50-question set, the rule-based approach got 48 correct, with two clarifications and zero incorrect routes. The embedding approach got 22 correct, with 26 clarifications and two incorrect routes. Clarifications count as incorrect for intent accuracy. The rules are the default because they handled more reserved questions correctly and require no API request.
+
+Run the comparison with the OpenRouter key configured.
+
+```bash
+python -m src.evaluate_intents
+```
+
+The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and both confusion matrices. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
 
 ## Milestone 2 · Knowledge graph
 
