@@ -23,7 +23,7 @@ from reportlab.platypus import (
 
 ROOT = Path(__file__).resolve().parents[1]
 R = ROOT / "reports"
-DEST = ROOT / "ACL_MS1_Enhanced_Report.pdf"
+DEST = R / "ACL_MS1_Enhanced_Report.pdf"
 NB = ROOT / "Notebook0_Enhanced_Recovered.ipynb"
 SUMMARY = json.loads((R / "analysis_summary.json").read_text())
 VERIFY = json.loads((R / "execution_verification.json").read_text())

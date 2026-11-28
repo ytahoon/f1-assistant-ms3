@@ -1,5 +1,18 @@
 # Formula 1 Podium Prediction Companion
 
+## Project layout
+
+| Location | Contents |
+| --- | --- |
+| `Data/` | The 14 source CSVs and their SHA-256 checksum manifest |
+| `Notebook0_Enhanced_Recovered.ipynb` | Milestone 1 analysis notebook |
+| `graph/` | Milestone 2 Neo4j loader and Cypher queries |
+| `src/` | Notebook runner, report builder, audit, prediction helper and OpenRouter check |
+| `reports/` | Local report PDF, analysis outputs, figures and saved model |
+| `.env` and `config.txt` | Local OpenRouter and Neo4j credentials at the project root |
+
+Run the commands below from the project root.
+
 ## Milestone 3 · Step 1
 
 Run a connection check for the two online models from the `Milestone3` branch.
@@ -19,7 +32,7 @@ source .venv-ms3/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Create a file named `.env` beside `check_openrouter.py`. Add one line, replacing the placeholder with your own [OpenRouter key](https://openrouter.ai/settings/keys).
+Create a file named `.env` at the project root, beside this README. Add one line, replacing the placeholder with your own [OpenRouter key](https://openrouter.ai/settings/keys).
 
 ```dotenv
 OPENROUTER_API_KEY=your_key_here
@@ -28,24 +41,30 @@ OPENROUTER_API_KEY=your_key_here
 The script also accepts an exported `OPENROUTER_API_KEY`. Git ignores `.env` and the local Python environment.
 
 ```bash
-python check_openrouter.py
+python src/check_openrouter.py
 ```
 
 The first check prints how many numbers the embedding model returned. The second gives Gemma a fictional row where Driver A earned three podiums and checks that it answers `3`. Both checks must print `OK`. This setup test uses one request per model and runs independently of Neo4j.
 
-## Existing project files
+## Milestone 2 · Knowledge graph
 
-This working folder holds the 14 supplied CSVs at its root, beside the Milestone 1 notebook and the Milestone 2 graph loader. The original Milestone 1 notes below describe the ZIP layout. The report PDF and the entire `reports/` directory, including the saved model bundle, are local-only. A fresh clone will need that bundle for the later podium prediction stage.
+Use the Python environment that has the `neo4j` driver installed. The loader reads its inputs from `Data/` and reads the connection settings from the local `config.txt` at the project root.
 
-# Team 112 - Formula 1 Milestone 1, supplied dataset only
+```bash
+python graph/Create_kg.py
+```
 
-Use `Notebook0_Enhanced_Recovered.ipynb` and its matching `ACL_MS1_Enhanced_Report.pdf` from this package together. All analyses use only the 14 supplied Formula 1 World Championship (1950-2024) CSV tables. The package contains no external-season evaluation or API data.
+Open `graph/queries.txt` for the Cypher queries. Running the loader writes to the database specified in your local configuration.
 
-Fresh execution on 2 November 2026 passed all 182 code cells in 66.92 seconds with no errors or warnings. The matching report has 41 pages and all 43 notebook figures, verified to contain the exact notebook image pixels.
+## Team 112 · Milestone 1, supplied dataset only
+
+Use `Notebook0_Enhanced_Recovered.ipynb` and its matching `reports/ACL_MS1_Enhanced_Report.pdf` from the local project together. All analyses use only the 14 supplied Formula 1 World Championship (1950-2024) CSV tables. The Milestone 1 analysis uses no external-season evaluation or API data. The report PDF and saved bundle are local files. A fresh clone needs the bundle for podium inference.
+
+The original package recorded that fresh execution on 2 November 2026 passed all 182 code cells in 66.92 seconds with no errors or warnings. The matching report has 41 pages and all 43 notebook figures, verified to contain the exact notebook image pixels.
 
 ## What changed from the uploaded enhanced notebook
 
-All **182 analysis/model code cells are unchanged**. The notebook still has 267 cells and 43 figures. Four markdown cells (2, 173, 244 and 266, counting all cells from 1) clarify the dataset/setup, explain the split and test protocol, and add an evaluation walkthrough. Outputs and execution metadata were regenerated from a fresh kernel.
+The original package documented four revised Markdown cells (2, 173, 244 and 266). The current folder reorganization changes the default data location in cell 5 and the setup paths in cell 2. The saved notebook already had no execution count in cell 3 and its code checksum differed from the historical run. The historical audit therefore applies to the original run.
 
 The chronological split, cleaning decisions, three analytical questions, nine final numeric features, model families, eight model configurations, neural architecture, epoch budget, experiments, thresholds, XAI and inference function are preserved. The report includes every notebook figure, a deliverable evidence map and an evaluation walkthrough.
 
@@ -54,8 +73,8 @@ The selected model remains the 32-16 shallow neural network, using 9 numeric inp
 ## Files
 
 - `Notebook0_Enhanced_Recovered.ipynb`: executed notebook; main computational deliverable.
-- `ACL_MS1_Enhanced_Report.pdf`: matching structured report, all 43 notebook figures, limitations and evaluation questions.
-- `F1 Data/`: all 14 original supplied CSVs and their checksums.
+- `reports/ACL_MS1_Enhanced_Report.pdf`: matching structured report, all 43 notebook figures, limitations and evaluation questions.
+- `Data/`: all 14 original supplied CSVs and their checksums.
 - `reports/`: model comparisons, analytical result tables, unique modeling table, feature trials, ablations, inference examples, exact notebook figure images and verification records.
 - `reports/models/podium_companion.joblib`: saved fitted preprocessing/model bundle for inference.
 - `requirements-tested.txt`: direct dependencies for the verified Python 3.12 environment.
@@ -66,7 +85,7 @@ The selected model remains the 32-16 shallow neural network, using 9 numeric inp
 
 ## Run locally
 
-Extract the full ZIP and work inside its `f1_ms1_dataset_only` folder. Keep `F1 Data` beside the notebook. The verified interpreter is Python 3.12.14.
+Work inside the `f1_ms1_dataset_only` project folder. Keep `Data/` beside the notebook. The verified interpreter is Python 3.12.14.
 
 Windows PowerShell:
 
@@ -88,7 +107,7 @@ python src/run_notebook.py
 
 Alternatively, open the notebook in a Python/Jupyter environment with the listed packages, restart the kernel and choose **Run All**. The execution script uses a fresh in-process IPython/Jupyter kernel to avoid requiring a local TCP port. It executes the same notebook code in order without inherited variables.
 
-The notebook accepts `F1_DATA_DIR` and `F1_OUTPUT_DIR` environment variables. Report-building and verification scripts expect the default package layout (`F1 Data` and `reports`).
+The notebook accepts `F1_DATA_DIR` and `F1_OUTPUT_DIR` environment variables. Report-building and verification scripts expect the default package layout (`Data/` and `reports`).
 
 After a successful run, rebuild and verify the report with:
 

@@ -27,7 +27,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     reports = root / "reports"
     notebook_path = root / "Notebook0_Enhanced_Recovered.ipynb"
-    pdf_path = root / "ACL_MS1_Enhanced_Report.pdf"
+    pdf_path = reports / "ACL_MS1_Enhanced_Report.pdf"
     nb = nbformat.read(notebook_path, as_version=4)
     code = [cell for cell in nb.cells if cell.cell_type == "code"]
     assert len(code) == 182
@@ -39,8 +39,14 @@ def main():
     assert not nb.metadata.verification.warning_cells
     code_sha = hashlib.sha256("\n\n".join(cell.source for cell in code).encode()).hexdigest()
     origin = json.loads((reports / "analysis_source_comparison.json").read_text())
-    assert code_sha == origin["original_analysis_code_sha256"] == origin["executed_analysis_code_sha256"]
-    assert code_sha == nb.metadata.verification.analysis_code_sha256
+    # Compare against the historical ZIP after reversing only the documented folder rename.
+    source = [cell.source for cell in code]
+    loader = 'data_folder = Path(os.environ.get("F1_DATA_DIR", "Data"))'
+    assert source[2].count(loader) == 1
+    source[2] = source[2].replace(loader, loader.replace('"Data"', '"F1 Data"'))
+    zip_sha = hashlib.sha256("\n\n".join(source).encode()).hexdigest()
+    assert zip_sha == origin["original_analysis_code_sha256"] == origin["executed_analysis_code_sha256"]
+    assert nb.metadata.verification.analysis_code_sha256 in {code_sha, zip_sha}
     assert len(nb.cells) == 267
     assert origin["all_analysis_model_code_unchanged"]
     assert origin["changed_markdown_cells_1based"] == [2, 173, 244, 266]
@@ -52,16 +58,16 @@ def main():
                 modules = [n.name for n in node.names] if isinstance(node, ast.Import) else [node.module or ""]
                 assert not any(m.split('.')[0] in {"requests", "httpx", "urllib", "aiohttp", "socket"} for m in modules)
 
-    raw_hashes = json.loads((root / "F1 Data" / "SHA256.json").read_text())
+    raw_hashes = json.loads((root / "Data" / "SHA256.json").read_text())
     assert len(raw_hashes) == 14
     summary = json.loads((reports / "analysis_summary.json").read_text())
     for name, digest in raw_hashes.items():
-        actual = hashlib.sha256((root / "F1 Data" / name).read_bytes()).hexdigest()
+        actual = hashlib.sha256((root / "Data" / name).read_bytes()).hexdigest()
         assert actual == digest == summary["raw_hashes"][Path(name).stem]
     assert summary["raw_csvs_unchanged"]
     assert summary["selection"]["test_previously_evaluated_in_earlier_notebook"] is True
     assert summary["selection"]["test_used_for_selection"] is False
-    years = pd.read_csv(root / "F1 Data" / "races.csv").year
+    years = pd.read_csv(root / "Data" / "races.csv").year
     assert years.min() == 1950 and years.max() == 2024
 
     scores = pd.read_csv(reports / "complete_modeling_report.csv")

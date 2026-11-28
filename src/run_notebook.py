@@ -26,7 +26,7 @@ def main():
     project = Path(__file__).resolve().parents[1]
     source = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else project / "Notebook0_Enhanced_Recovered.ipynb"
     os.chdir(project)
-    os.environ.setdefault("F1_DATA_DIR", str(project / "F1 Data"))
+    os.environ.setdefault("F1_DATA_DIR", str(project / "Data"))
     os.environ.setdefault("F1_OUTPUT_DIR", str(project / "reports"))
     nb = nbformat.read(source, as_version=4)
     for cell in nb.cells:

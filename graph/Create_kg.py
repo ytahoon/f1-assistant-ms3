@@ -5,7 +5,8 @@ from pathlib import Path
 
 from neo4j import GraphDatabase
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "Data"
 
 # File, node label, unique key, properties, outgoing parent links.
 # Each parent link specifies the relationship, target label, and source/target key.
@@ -96,7 +97,7 @@ def load_table(session, filename, label, key, fields, links):
         clauses.append(f"MERGE (n)-[:{rel}]->(p{fk})")
     clauses.append("RETURN count(*) AS written")
     query = "\n".join(clauses)
-    with (ROOT / f"{filename}.csv").open(encoding="utf-8-sig", newline="") as source:
+    with (DATA_DIR / f"{filename}.csv").open(encoding="utf-8-sig", newline="") as source:
         rows = records(csv.DictReader(source), fields, key, links)
         total = 0
         while batch := list(islice(rows, 1000)):
@@ -108,8 +109,9 @@ def load_table(session, filename, label, key, fields, links):
 def main():
     settings = config()
     for filename, *_ in TABLES:
-        if not (ROOT / f"{filename}.csv").is_file():
-            raise FileNotFoundError(f"Place {filename}.csv beside Create_kg.py")
+        path = DATA_DIR / f"{filename}.csv"
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing input file: {path}")
     with GraphDatabase.driver(settings["URI"], auth=(settings["USERNAME"], settings["PASSWORD"])) as driver:
         with driver.session(database=settings.get("DATABASE") or None) as session:
             for _, label, key, _, _ in TABLES:

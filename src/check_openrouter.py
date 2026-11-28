@@ -25,7 +25,7 @@ def request_model(key, endpoint, payload):
 
 
 def main():
-    load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env", interpolate=False)
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not key:
         raise SystemExit("Add your OpenRouter key to the local .env file and run again.")
