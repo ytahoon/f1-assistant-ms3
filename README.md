@@ -83,6 +83,28 @@ python -m src.evaluate_intents --embedding-model minilm
 
 The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and confusion matrices. The 1B results are at that location. Other embedding models have their own named subfolders. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
 
+### Entity extraction and the first Neo4j question
+
+The extractor uses the supplied CSVs to resolve driver names, constructor aliases, circuit names or cities, and Grand Prix names by season. It also extracts single seasons, year ranges, and the optional starting or qualifying positions in prediction questions. The same session keeps the last resolved entities for follow-ups and asks for clarification when details are missing or ambiguous.
+
+```bash
+python -m src.ask_f1 --entities-only \
+  "How many podiums did Leclerc get in 2022?" "And in 2023?" "What about Norris?"
+python -m src.ask_f1 --entities-only \
+  "How many podiums did Schumacher get in 2004?" "Michael Schumacher"
+python -m unittest discover -s tests -v
+```
+
+Each turn shows the current entities and the session cache. Add `--method embedding` to use the configured embedding classifier.
+
+With a reachable Neo4j instance in `config.txt`, run the driver-season podium question through the read-only query and OpenRouter.
+
+```bash
+python -m src.ask_f1 "How many podiums did Leclerc get in 2022?" "And in 2023?"
+```
+
+The query receives a driver ID and season as parameters. It counts distinct Grand Prix races with a recorded finishing position from 1 to 3. A season with results and no podiums returns zero. A season with no driver results returns an empty result. Nemotron 3 Ultra writes the answer from the returned row, with a direct rendering of the same row available when the model answer fails validation. Other question types currently return the resolved entities for their future retrieval templates.
+
 ### Chat model pilot
 
 Nemotron 3 Ultra and Liquid LFM3 1.7B both met the expected behavior on five identical checks with synthetic data. The checks covered a factual count, a comparison, empty results, an unsupported request, and a prediction explanation. Mean response times were 2.73 seconds for Ultra and 1.55 seconds for Liquid. Gemma 4 31B returned HTTP 429 on its first request. Ultra is the working chat choice based on the pilot and repeated successful connection checks. The five cases are preliminary evidence for the milestone's larger chat evaluation.

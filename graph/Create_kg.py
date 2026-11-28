@@ -43,9 +43,9 @@ INTEGERS = set(("driverId constructorId circuitId statusId raceId resultId quali
 FLOATS = {"points", "lat", "lng", "fastestLapSpeed"}
 
 
-def config():
+def config(path=ROOT / "config.txt"):
     settings = {}
-    for line in (ROOT / "config.txt").read_text(encoding="utf-8-sig").splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         if line.strip():
             key, value = line.split("=", 1)
             settings[key.strip()] = value.strip()

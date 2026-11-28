@@ -118,7 +118,8 @@ def rule_candidates(text):
             and has(r"\b(?:results?|classifications?|entries|entry)\b") and not has(PODIUM + "|" + COUNT)):
         candidates.append("Season driver entries")
     if (has(r"\b(?:wins?|won|victor(?:y|ies))\b")
-            and has(r"\b(?:before|cutoff|going into|by the start|through the end|up to)\b")):
+            and has(r"\b(?:before|cutoff|going into|by the start|through the end|up to)\b"
+                    r"|\bthrough \d{4}\b")):
         candidates.append("Driver wins at a circuit")
     return candidates
 
