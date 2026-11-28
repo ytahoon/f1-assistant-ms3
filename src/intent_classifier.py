@@ -23,12 +23,15 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "evaluation" / "intent_examples.csv"
 RESULTS = ROOT / "reports" / "intent_classification"
 OUT_OF_SCOPE = "Out of scope"
-MINILM_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-MINILM_REVISION = "c9745ed1d9f207416be6d2e6f8de32d1f16199bf"
 EMBEDDING_MODELS = {
     "nemotron-1b": "nvidia/nemotron-3.5-embed-1b:free",
     "nemotron-8b": EMBEDDING_MODEL,
-    "minilm": MINILM_MODEL,
+    "minilm": "sentence-transformers/all-MiniLM-L6-v2",
+    "bge-small": "BAAI/bge-small-en-v1.5",
+}
+LOCAL_EMBEDDING_REVISIONS = {
+    "minilm": "c9745ed1d9f207416be6d2e6f8de32d1f16199bf",
+    "bge-small": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
 }
 DEFAULT_EMBEDDING_MODEL = "nemotron-8b"
 
@@ -151,23 +154,26 @@ def unit_vector(vector):
     return [value / length for value in vector]
 
 
-@lru_cache(maxsize=1)
-def load_minilm():
+@lru_cache(maxsize=len(LOCAL_EMBEDDING_REVISIONS))
+def load_local_embedder(model):
     try:
         from sentence_transformers import SentenceTransformer
     except ImportError as error:
-        raise ValueError("Install requirements-embeddings.txt to run MiniLM.") from error
+        raise ValueError("Install requirements-embeddings.txt to run a local embedding model.") from error
     # Reuse the weights offline when this exact revision is already installed.
-    settings = {"revision": MINILM_REVISION, "device": "cpu"}
+    model_id = EMBEDDING_MODELS[model]
+    settings = {"revision": LOCAL_EMBEDDING_REVISIONS[model], "device": "cpu"}
     try:
-        return SentenceTransformer(MINILM_MODEL, local_files_only=True, **settings)
+        return SentenceTransformer(model_id, local_files_only=True, **settings)
     except OSError:
-        return SentenceTransformer(MINILM_MODEL, **settings)
+        return SentenceTransformer(model_id, **settings)
 
 
 def embed_questions(questions, model=DEFAULT_EMBEDDING_MODEL):
-    if model == "minilm":
-        matrix = load_minilm().encode(questions, normalize_embeddings=True, show_progress_bar=False)
+    if model in LOCAL_EMBEDDING_REVISIONS:
+        # Inputs are short questions on both sides of the similarity comparison.
+        matrix = load_local_embedder(model).encode(
+            questions, normalize_embeddings=True, show_progress_bar=False)
         return matrix.tolist()
 
     model_id = EMBEDDING_MODELS[model]
@@ -193,8 +199,8 @@ def embed_questions(questions, model=DEFAULT_EMBEDDING_MODEL):
 
 def cached_embeddings(questions, name, model=DEFAULT_EMBEDDING_MODEL):
     model_id = EMBEDDING_MODELS[model]
-    if model == "minilm":
-        model_id += "@" + MINILM_REVISION
+    if model in LOCAL_EMBEDDING_REVISIONS:
+        model_id += "@" + LOCAL_EMBEDDING_REVISIONS[model]
     fingerprint = hashlib.sha256(json.dumps([model_id, questions]).encode()).hexdigest()
     path = RESULTS / "cache" / f"{name}-{fingerprint}.json"
     if path.is_file():

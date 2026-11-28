@@ -49,7 +49,7 @@ The first check prints how many numbers the embedding model returned. The second
 
 ## Milestone 3 · Intent recognition
 
-The intent classifier decides which F1 question type the user is asking about. It returns the intent and the reason for the decision. The default uses keyword and phrase patterns. Add `--method embedding` to compare the same question with the development examples using Nemotron 3.5 Embed 8B through OpenRouter. Use `--embedding-model nemotron-1b` or `--embedding-model minilm` to select a comparison model.
+The intent classifier decides which F1 question type the user is asking about. It returns the intent and the reason for the decision. The default uses keyword and phrase patterns. Add `--method embedding` to compare the same question with the development examples using Nemotron 3.5 Embed 8B through OpenRouter. Use `--embedding-model nemotron-1b`, `--embedding-model minilm`, or `--embedding-model bge-small` to select a comparison model.
 
 ```bash
 python -m src.intent_classifier "How often did Leclerc finish in the top three in 2022?"
@@ -66,20 +66,26 @@ The workbook's 40 development questions informed the rules and the embedding app
 | Keyword and phrase rules | 48 (96%) | 0 | 2 | — |
 | Nemotron 3.5 Embed 1B | 22 (44%) | 2 | 26 | 0.45 / 0.04 |
 | Nemotron 3.5 Embed 8B | 37 (74%) | 4 | 9 | 0.40 / 0.02 |
+| BGE Small v1.5 | 26 (52%) | 3 | 21 | 0.65 / 0.04 |
 | MiniLM `all-MiniLM-L6-v2` | 11 (22%) | 0 | 39 | 0.70 / 0.10 |
 
-All rows use the same 50 evaluation questions for comparison. Clarifications count as incorrect for intent accuracy. The rules are the default because they handled the most questions correctly without an API request. The 8B model is the embedding default because it made 15 more correct decisions than the 1B model, with two additional wrong intents.
+All rows use the same 50 evaluation questions for comparison. Clarifications count as incorrect for intent accuracy. The rules are the default because they handled the most questions correctly without an API request. Nemotron 8B made 11 more correct decisions than BGE and one additional wrong route. BGE asked for clarification 21 times, including 17 cases where the two best intents scored too close together.
 
-Run the OpenRouter comparisons with your key configured. MiniLM runs locally and downloads its pinned model weights the first time they are needed.
+Run the OpenRouter comparisons with your key configured. MiniLM and BGE run locally and download their pinned model weights the first time they are needed. BGE encodes user questions and short example questions with the same settings.
 
 ```bash
 python -m src.evaluate_intents --embedding-model nemotron-8b
 python -m src.evaluate_intents --embedding-model nemotron-1b
 python -m pip install -r requirements-embeddings.txt
+python -m src.evaluate_intents --embedding-model bge-small
 python -m src.evaluate_intents --embedding-model minilm
 ```
 
-The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and confusion matrices. The 1B results are at that location and the 8B and MiniLM results are in their named subfolders. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
+The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and confusion matrices. The 1B results are at that location. Other embedding models have their own named subfolders. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
+
+### Chat model pilot
+
+Nemotron 3 Ultra and Liquid LFM3 1.7B both met the expected behavior on five identical checks with synthetic data. The checks covered a factual count, a comparison, empty results, an unsupported request, and a prediction explanation. Mean response times were 2.73 seconds for Ultra and 1.55 seconds for Liquid. Gemma 4 31B returned HTTP 429 on its first request. Ultra is the working chat choice based on the pilot and repeated successful connection checks. The five cases are preliminary evidence for the milestone's larger chat evaluation.
 
 ## Milestone 2 · Knowledge graph
 

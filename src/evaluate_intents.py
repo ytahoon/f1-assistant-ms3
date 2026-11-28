@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 
 from .intent_classifier import (
-    DEFAULT_EMBEDDING_MODEL, EMBEDDING_MODELS, EXAMPLES, MINILM_REVISION, RESULTS,
+    DEFAULT_EMBEDDING_MODEL, EMBEDDING_MODELS, EXAMPLES, LOCAL_EMBEDDING_REVISIONS, RESULTS,
     EmbeddingClassifier, cached_embeddings, classify_rules, normalize, read_questions, remember,
 )
 
@@ -88,8 +88,8 @@ def main():
         "rule_based": summarize(cases, rules, labels),
         "embedding": summarize(cases, embeddings, labels),
     }
-    if model == "minilm":
-        report["embedding_revision"] = MINILM_REVISION
+    if model in LOCAL_EMBEDDING_REVISIONS:
+        report["embedding_revision"] = LOCAL_EMBEDDING_REVISIONS[model]
     output.mkdir(parents=True, exist_ok=True)
     (output / "metrics.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     for name in ("rule_based", "embedding"):
