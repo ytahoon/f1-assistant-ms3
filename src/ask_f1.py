@@ -1,4 +1,4 @@
-"""Inspect F1 entities and run the driver-season podium question end to end."""
+"""Inspect F1 entities and answer graph questions using fixed Neo4j queries."""
 
 import argparse
 import json
@@ -7,32 +7,19 @@ import re
 from dataclasses import asdict
 from pathlib import Path
 
-import certifi
 import requests
 from dotenv import load_dotenv
-from neo4j import GraphDatabase, Query, READ_ACCESS
 from neo4j.exceptions import Neo4jError, DriverError
-
-from graph.Create_kg import config
 
 from .check_openrouter import CHAT_MODEL, request_model
 from .entities import PODIUM_INTENT, EntitySession
+from .graph_retrieval import TEMPLATES, format_result, no_data_message, query_parameters, read_rows
 from .intent_classifier import ROOT, EmbeddingClassifier
 
 
-QUERY_PATH = ROOT / "graph" / "driver_season_podiums.cypher"
-
-
 def podium_row(driver_id, season, config_path):
-    settings = config(config_path)
-    os.environ.setdefault("SSL_CERT_FILE", certifi.where())
-    query = Query(QUERY_PATH.read_text(encoding="utf-8"), timeout=12)
-    with GraphDatabase.driver(
-        settings["URI"], auth=(settings["USERNAME"], settings["PASSWORD"]), connection_timeout=10,
-    ) as driver:
-        with driver.session(database=settings.get("DATABASE") or None, default_access_mode=READ_ACCESS) as session:
-            row = session.run(query, driver_id=driver_id, season=season).single(strict=False)
-            return row.data() if row else None
+    rows = read_rows(PODIUM_INTENT, {"driver_id": driver_id, "season": season}, config_path)
+    return rows[0] if rows else None
 
 
 def write_podium_answer(question, row):
@@ -71,24 +58,30 @@ def ask(session, question, config_path=ROOT / "config.txt", entities_only=False)
     trace = asdict(turn)
     if turn.status != "ready" or entities_only:
         return trace
-    if turn.intent != PODIUM_INTENT:
-        trace.update(status="entities_ready", message="This question's entities are ready for its retrieval template.")
+    if turn.intent not in TEMPLATES:
+        trace.update(status="entities_ready", message="The entities are ready for the separate prediction path.")
         return trace
 
-    # Only resolved ID and year reach the fixed read-only Cypher query.
-    params = {"driver_id": turn.entities["drivers"][0]["id"], "season": turn.entities["season"]}
+    params = query_parameters(turn.intent, turn.entities)
+    trace["query_template"] = TEMPLATES[turn.intent]
     trace["query_parameters"] = params
     try:
-        row = podium_row(**params, config_path=config_path)
+        if turn.intent == PODIUM_INTENT:
+            row = podium_row(**params, config_path=config_path)
+            rows = [row] if row is not None else []
+        else:
+            rows = read_rows(turn.intent, params, config_path)
     except (DriverError, Neo4jError, OSError, ValueError):
         trace.update(status="graph_unavailable", message="Could not read the configured Neo4j database.")
         return trace
-    trace["rows"] = [row] if row is not None else []
-    if row is None:
-        driver = turn.entities["drivers"][0]["name"]
-        trace.update(status="no_data", message=f"The graph has no Grand Prix results for {driver} in {params['season']}.")
+    trace["rows"] = rows
+    if not rows:
+        trace.update(status="no_data", message=no_data_message(turn.intent, turn.entities))
         return trace
-    answer, source = write_podium_answer(question, row)
+    if turn.intent == PODIUM_INTENT:
+        answer, source = write_podium_answer(question, rows[0])
+    else:
+        answer, source = format_result(turn.intent, rows[0]), "retrieved_rows"
     trace.update(status="answered", answer=answer, answer_source=source)
     return trace
 

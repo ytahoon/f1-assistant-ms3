@@ -6,7 +6,7 @@
 | --- | --- |
 | `Data/` | The 14 source CSVs and their SHA-256 checksum manifest |
 | `Notebook0_Enhanced_Recovered.ipynb` | Milestone 1 analysis notebook |
-| `graph/` | Milestone 2 Neo4j loader and Cypher queries |
+| `graph/` | Neo4j loader, Milestone 2 verification queries, and Milestone 3 retrieval templates |
 | `src/` | Intent classifiers, notebook runner, report builder, audit, prediction helper and OpenRouter check |
 | `evaluation/` | Development examples and reserved intent evaluation questions from the Milestone 3 workbook |
 | `reports/` | Local report PDF, analysis outputs, figures and saved model |
@@ -83,7 +83,7 @@ python -m src.evaluate_intents --embedding-model minilm
 
 The output in `reports/intent_classification/` includes the per-question predictions, accuracy, and confusion matrices. The 1B results are at that location. Other embedding models have their own named subfolders. The evidence files and cached vectors stay local. The evaluation replays earlier user turns in order, using each classifier's own decisions for the cached intent.
 
-### Entity extraction and the first Neo4j question
+### Entity extraction and Neo4j retrieval
 
 The extractor uses the supplied CSVs to resolve driver names, constructor aliases, circuit names or cities, and Grand Prix names by season. It also extracts single seasons, year ranges, and the optional starting or qualifying positions in prediction questions. The same session keeps the last resolved entities for follow-ups and asks for clarification when details are missing or ambiguous.
 
@@ -97,13 +97,26 @@ python -m unittest discover -s tests -v
 
 Each turn shows the current entities and the session cache. Add `--method embedding` to use the configured embedding classifier.
 
-With a reachable Neo4j instance in `config.txt`, run the driver-season podium question through the read-only query and OpenRouter.
+With a reachable Neo4j instance in `config.txt`, run any of the eight graph questions. Each answer includes the template, resolved query parameters, and returned rows.
 
 ```bash
 python -m src.ask_f1 "How many podiums did Leclerc get in 2022?" "And in 2023?"
+python -m src.ask_f1 "Who finished in the top three at the 2021 Monaco GP?"
+python -m evaluation.verify_graph_retrieval
 ```
 
-The query receives a driver ID and season as parameters. It counts distinct Grand Prix races with a recorded finishing position from 1 to 3. A season with results and no podiums returns zero. A season with no driver results returns an empty result. Nemotron 3 Ultra writes the answer from the returned row, with a direct rendering of the same row available when the model answer fails validation. Other question types currently return the resolved entities for their future retrieval templates.
+| Question type | What Neo4j returns |
+| --- | --- |
+| Driver season podiums | Number of distinct races with a classified finish in positions 1 to 3 |
+| Race podium finishers | Ordered list of drivers in positions 1 to 3, including shared historical positions |
+| Constructor season points | Sum of the constructor's recorded Grand Prix result points |
+| Season driver entries | Each driver with at least one result entry, once per driver ID |
+| Driver season Q3 times | Number of distinct qualifying races with a recorded Q3 time |
+| Fastest pit stop at a race | Lowest positive recorded milliseconds, with all stops tied at that time |
+| Teammate head-to-head | Shared races at the specified constructor and each driver's ahead count, using the best recorded `positionOrder` per driver per race |
+| Driver wins at a circuit | Distinct races with a classified first place in the requested period |
+
+Each fixed template receives bound parameters and returns named, aggregated data. The retrieval layer distinguishes an existing result set with a zero count from a missing result set. The driver-season podium route uses Nemotron 3 Ultra with a fallback drawn directly from the row. The seven other routes render their answers directly from the returned rows. The verification script compares the live Aura results with independent calculations from the supplied CSVs and writes `reports/graph_retrieval_verification.json`.
 
 ### Chat model pilot
 
