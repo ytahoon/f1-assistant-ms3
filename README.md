@@ -116,11 +116,32 @@ python -m evaluation.verify_graph_retrieval
 | Teammate head-to-head | Shared races at the specified constructor and each driver's ahead count, using the best recorded `positionOrder` per driver per race |
 | Driver wins at a circuit | Distinct races with a classified first place in the requested period |
 
-Each fixed template receives bound parameters and returns named, aggregated data. The retrieval layer distinguishes an existing result set with a zero count from a missing result set. The driver-season podium route uses Nemotron 3 Ultra with a fallback drawn directly from the row. The seven other routes render their answers directly from the returned rows. The verification script compares the live Aura results with independent calculations from the supplied CSVs and writes `reports/graph_retrieval_verification.json`.
+Each fixed template receives bound parameters and returns named, aggregated data. The retrieval layer distinguishes an existing result set with a zero count from a missing result set. The verification script compares the live Aura results with independent calculations from the supplied CSVs and writes `reports/graph_retrieval_verification.json`.
 
-### Chat model pilot
+### Grounded answers and chat-model comparison
 
-Nemotron 3 Ultra and Liquid LFM3 1.7B both met the expected behavior on five identical checks with synthetic data. The checks covered a factual count, a comparison, empty results, an unsupported request, and a prediction explanation. Mean response times were 2.73 seconds for Ultra and 1.55 seconds for Liquid. Gemma 4 31B returned HTTP 429 on its first request. Ultra is the working chat choice based on the pilot and repeated successful connection checks. The five cases are preliminary evidence for the milestone's larger chat evaluation.
+All eight graph question types share one prompt. The model receives the user question, intent, resolved entities, and Neo4j rows. It chooses from two short phrasings and fills them with the graph values. The app checks the names, numbers, and ordering by comparing the full response with those two phrasings. If the response fails that check or the API fails, the app builds the answer directly from the same rows. For API failures it shows `API connection error`. Empty results, refusals, and clarification turns are handled directly.
+
+```bash
+python -m src.ask_f1 "Who finished in the top three at the 2021 Monaco GP?"
+python -m src.ask_f1 "Who finished in the top three at the 2021 Monaco GP?" --prompt-style few-shot
+python -m evaluation.compare_chat_models
+python -m evaluation.compare_chat_models --retry-api-errors
+```
+
+The CLI defaults to Nemotron 3 Ultra and zero-shot prompting. Use `--chat-model` to select another compared model or `--graph-only` to see the direct Neo4j answer. The local turn log at `reports/chat_turns.jsonl` records the intent, entities, query, rows, prompt, answer, model, latency, and token counts where available.
+
+The live comparison used one question per graph intent, the same eight Aura contexts for each model, and identical prompts per style. Few-shot added two worked examples. Each cell below shows verified responses out of eight, with first attempts followed by totals after one permitted retry of transient failures.
+
+| Free OpenRouter model | Zero-shot first → after retry | Few-shot first → after retry | Mean zero-shot response time after retry |
+| --- | ---: | ---: | ---: |
+| Nemotron 3 Ultra | 8 → 8 | 8 → 8 | 8.00 s |
+| Liquid LFM3 1.7B | 4 → 4 | 5 → 6 | 2.87 s |
+| Baidu ERNIE 5.5 Flash Preview | 5 → 8 | 6 → 8 | 2.00 s |
+
+All responses that came back passed the fact-and-format check. The remaining six cases had API failures. The observed difference in completions between prompt styles reflects API availability in this run. The examples increased input tokens without an observed gain in verification among returned answers. Ultra answered every case on the first attempt, so it is the default. This comparison covers the eight graph intents. Prediction explanations and the larger two-rater study are separate evaluation work.
+
+The evaluator saves the exact Aura contexts, each request and response, and a summary under `reports/chat_model_evaluation/`. First attempts remain visible after retries. The script checks the available free allowance before submitting a batch.
 
 ## Milestone 2 · Knowledge graph
 

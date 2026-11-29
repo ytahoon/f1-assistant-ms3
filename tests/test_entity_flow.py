@@ -1,8 +1,11 @@
 import unittest
 from unittest.mock import patch
 
-from src.ask_f1 import ask, write_podium_answer
+import requests
+
+from src.ask_f1 import ask
 from src.entities import EntityCatalog, EntitySession, PODIUM_INTENT
+from src.grounded_answer import CHAT_MODEL, answer_plan, generate_answer, prompt
 
 
 class EntityTests(unittest.TestCase):
@@ -139,25 +142,21 @@ class PodiumFlowTests(unittest.TestCase):
     row = {"driver": "Charles Leclerc", "season": 2022, "podiums": 11}
 
     def test_query_gets_only_resolved_id_and_season(self):
-        with patch("src.ask_f1.podium_row", return_value=self.row) as lookup, patch(
-            "src.ask_f1.write_podium_answer", return_value=("Grounded answer.", "test")
-        ) as writer:
-            result = ask(EntitySession(), self.question)
+        with patch("src.ask_f1.read_rows", return_value=[self.row]) as lookup:
+            result = ask(EntitySession(), self.question, use_chat=False)
         self.assertEqual(result["query_parameters"], {"driver_id": 844, "season": 2022})
         self.assertEqual(result["status"], "answered")
-        self.assertEqual(lookup.call_args.kwargs["driver_id"], 844)
-        self.assertEqual(lookup.call_args.kwargs["season"], 2022)
-        writer.assert_called_once_with(self.question, self.row)
+        self.assertEqual(lookup.call_args.args[:2], (PODIUM_INTENT, {"driver_id": 844, "season": 2022}))
 
     def test_ambiguous_question_stops_before_retrieval(self):
-        with patch("src.ask_f1.podium_row") as lookup:
+        with patch("src.ask_f1.read_rows") as lookup:
             answer = ask(EntitySession(), "How many podiums did Schumacher get in 2004?")
         self.assertEqual(answer["status"], "clarify")
         lookup.assert_not_called()
 
     def test_empty_result_stops_before_chat(self):
-        with patch("src.ask_f1.podium_row", return_value=None), patch(
-            "src.ask_f1.write_podium_answer"
+        with patch("src.ask_f1.read_rows", return_value=[]), patch(
+            "src.ask_f1.generate_answer"
         ) as writer:
             answer = ask(EntitySession(), self.question)
         self.assertEqual(answer["status"], "no_data")
@@ -165,15 +164,67 @@ class PodiumFlowTests(unittest.TestCase):
         writer.assert_not_called()
 
     def test_correct_model_answer_and_fallback_for_wrong_number(self):
+        plan = answer_plan(self.question, PODIUM_INTENT, {}, [self.row])
         for number in (11, 12):
             model_text = f"Charles Leclerc earned {number} Grand Prix podiums in 2022."
             response = {"choices": [{"message": {"content": model_text}}]}
-            with patch("src.ask_f1.load_dotenv"), patch.dict(
-                "os.environ", {"OPENROUTER_API_KEY": "fixture"}
-            ), patch("src.ask_f1.request_model", return_value=response):
-                answer, source = write_podium_answer(self.question, self.row)
-            self.assertIn("11 Grand Prix podiums", answer)
-            self.assertEqual(source == "retrieved_rows", number != 11)
+            with patch("src.grounded_answer.request_model", return_value=response):
+                reply = generate_answer(plan, prompt(plan, "zero-shot"), CHAT_MODEL, "fixture")
+            self.assertIn("11 Grand Prix podiums", reply.answer)
+            self.assertEqual(reply.answer_source == "retrieved_rows", number != 11)
+
+    def test_missing_key_uses_rows_and_reports_connection_error(self):
+        with patch("src.ask_f1.read_rows", return_value=[self.row]), patch(
+            "src.ask_f1.get_api_key", return_value=""
+        ), patch("src.grounded_answer.request_model") as api:
+            result = ask(EntitySession(), self.question)
+        self.assertEqual(result["message"], "API connection error")
+        self.assertEqual(result["answer_source"], "retrieved_rows")
+        self.assertIn("11 Grand Prix podiums", result["answer"])
+        api.assert_not_called()
+
+    def test_rate_limit_preserves_the_fallback_and_generic_notice(self):
+        http_response = requests.Response()
+        http_response.status_code = 429
+        failure = requests.HTTPError("Provider request was rate-limited", response=http_response)
+        with patch("src.ask_f1.read_rows", return_value=[self.row]), patch(
+            "src.ask_f1.get_api_key", return_value="fixture"
+        ), patch("src.grounded_answer.request_model", side_effect=failure):
+            result = ask(EntitySession(), self.question)
+        self.assertEqual(result["message"], "API connection error")
+        self.assertEqual(result["answer_source"], "retrieved_rows")
+        self.assertEqual(result["api_status"], 429)
+
+    def test_prompt_styles_keep_the_same_final_context(self):
+        plan = answer_plan(self.question, PODIUM_INTENT, {"season": 2022}, [self.row])
+        zero = prompt(plan, "zero-shot")
+        few = prompt(plan, "few-shot")
+        self.assertEqual(zero[0], few[0])
+        self.assertEqual(zero[-1], few[-1])
+        self.assertEqual(len(few) - len(zero), 4)
+
+    def test_unsupported_question_stops_before_retrieval_or_chat(self):
+        with patch("src.ask_f1.read_rows") as lookup, patch("src.ask_f1.generate_answer") as writer:
+            result = ask(EntitySession(), "What was Charles Leclerc's salary in 2022?")
+        self.assertEqual(result["status"], "out_of_scope")
+        lookup.assert_not_called()
+        writer.assert_not_called()
+
+    def test_race_podium_chat_rejects_swapped_positions(self):
+        question = "Who finished in the top three at the 2021 Monaco GP?"
+        row = {"race": "Monaco Grand Prix", "season": 2021, "podium": [
+            {"position": 1, "driver": "Max Verstappen"}, {"position": 2, "driver": "Carlos Sainz"},
+            {"position": 3, "driver": "Lando Norris"},
+        ]}
+        wrong = "The 2021 Monaco Grand Prix podium was P1 Carlos Sainz, P2 Max Verstappen, P3 Lando Norris."
+        response = {"choices": [{"message": {"content": wrong}}]}
+        with patch("src.ask_f1.read_rows", return_value=[row]), patch(
+            "src.ask_f1.get_api_key", return_value="fixture"
+        ), patch("src.grounded_answer.request_model", return_value=response):
+            result = ask(EntitySession(), question, prompt_style="few-shot")
+        self.assertEqual(result["fallback_reason"], "unverified_answer")
+        self.assertIn("P1 Max Verstappen, P2 Carlos Sainz", result["answer"])
+        self.assertEqual(len(result["prompt"]), 6)
 
 
 if __name__ == "__main__":

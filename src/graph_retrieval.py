@@ -73,46 +73,6 @@ def read_rows(intent, parameters, config_path):
             return run_query(session, intent, parameters)
 
 
-def period_phrase(start, end):
-    if start is None and end is None:
-        return ""
-    if start is None:
-        return f" through {end}"
-    if start == end:
-        return f" in {start}"
-    return f" from {start} through {end}"
-
-
-def format_result(intent, row):
-    """Render a factual answer directly from a retrieval row."""
-    if intent == RACE_PODIUM:
-        podium = "; ".join(f"P{item['position']} {item['driver']}" for item in row["podium"])
-        return f"The {row['season']} {row['race']} podium was {podium}."
-    if intent == CONSTRUCTOR_POINTS:
-        return f"{row['constructor']} scored {row['grand_prix_points']:.12g} Grand Prix points in {row['season']}."
-    if intent == DRIVER_ENTRIES:
-        names = ", ".join(item["driver"] for item in row["drivers"])
-        return f"{row['driver_count']} drivers appeared in the {row['season']} Grand Prix results. They were {names}."
-    if intent == Q3_TIMES:
-        count = row["q3_appearances"]
-        noun = "race" if count == 1 else "races"
-        return f"{row['driver']} recorded a Q3 time at {count} Grand Prix {noun} in {row['season']}."
-    if intent == PIT_STOP:
-        stops = "; ".join(f"{item['driver']} (lap {item['lap']}, stop {item['stop']})" for item in row["stops"])
-        return f"The fastest recorded pit-stop time at the {row['season']} {row['race']} was {row['fastest_ms'] / 1000:.3f} seconds. {stops}."
-    period = period_phrase(row["year_from"], row["year_to"])
-    if intent == TEAMMATES:
-        first, second = row["first_driver"], row["second_driver"]
-        return (
-            f"{first} and {second} shared {row['shared_races']} Grand Prix results as {row['constructor']} "
-            f"teammates{period}. {first} finished ahead {row['first_ahead']} times, "
-            f"{second} finished ahead {row['second_ahead']} times, and they tied {row['tied']} times."
-        )
-    count = row["wins"]
-    noun = "race" if count == 1 else "races"
-    return f"{row['driver']} won {count} Grand Prix {noun} at {row['circuit']}{period}."
-
-
 def no_data_message(intent, entities):
     if intent in (RACE_PODIUM, PIT_STOP):
         if entities.get("race"):

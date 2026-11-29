@@ -161,10 +161,10 @@ def main():
                 for case in CASES:
                     session = EntitySession(catalog)
                     if case.previous:
-                        clarification = ask(session, case.previous)
+                        clarification = ask(session, case.previous, use_chat=False)
                         assert clarification["status"] == "clarify" and "query_parameters" not in clarification
                         report.append({"question": case.previous, **clarification})
-                    result = ask(session, case.question)
+                    result = ask(session, case.question, use_chat=False)
                     assert result["intent"] == case.intent, (case, result)
                     assert result["query_parameters"] == case.params, (case, result)
                     assert result["status"] == case.status, (case, result)
