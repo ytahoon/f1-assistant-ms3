@@ -96,10 +96,11 @@ def rule_candidates(text):
         return re.search(pattern, text) is not None
 
     candidates = []
-    if has(PODIUM):
-        if has(PREDICTION):
-            candidates.append("Podium prediction")
-        elif has(COUNT):
+    race_prediction = has(r"\b(?:predict|forecast)\b") and has(RACE)
+    if has(PREDICTION) and (has(PODIUM) or race_prediction):
+        candidates.append("Podium prediction")
+    elif has(PODIUM):
+        if has(COUNT):
             candidates.append("Driver season podiums")
         elif has(RACE):
             candidates.append("Race podium finishers")

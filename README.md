@@ -7,6 +7,7 @@
 | `Data/` | The 14 source CSVs and their SHA-256 checksum manifest |
 | `Notebook0_Enhanced_Recovered.ipynb` | Milestone 1 analysis notebook |
 | `graph/` | Neo4j loader, Milestone 2 verification queries, and Milestone 3 retrieval templates |
+| `app.py` | Streamlit chat and podium prediction views |
 | `src/` | Intent classifiers, notebook runner, report builder, audit, prediction helper and OpenRouter check |
 | `evaluation/` | Development examples and reserved intent evaluation questions from the Milestone 3 workbook |
 | `reports/` | Local report PDF, analysis outputs, figures and saved model |
@@ -171,6 +172,60 @@ Use `predict_manual_podium(record)` from `src.inference` for the manual predicti
 | Constructor championship position | 1–12 | Whole number |
 
 Missing fields, invalid ranges, fractional positions or race counts, and post-race fields raise a descriptive error before model scoring. The existing `predict_podium(record)` entry point supports partial records using the fitted imputer, as in Milestone 1. The notebook prediction cell also provides `predict_manual_podium` with the same checks.
+
+## Milestone 3 · Run the podium prediction app
+
+Use the existing Python environment from the project root.
+
+```bash
+.venv-ms3/bin/python -m pip install -r requirements-app.txt
+.venv-ms3/bin/python -m streamlit run app.py
+```
+
+Keep the original Milestone 1 outputs at `reports/models/podium_companion.joblib` and
+`reports/grouped_SHAP.csv`. The app loads both from disk. On another machine, copy
+these two files from your team's saved Milestone 1 run. Use the existing
+`config.txt` for Neo4j and `.env` for OpenRouter.
+
+- In **Chat**, try “Predict Norris at the 2024 Miami Grand Prix.” Naming a driver
+  and a race is enough to fill the form for a recorded entry. You can also include
+  a hypothetical value such as “starting fifth.”
+- In **Prediction**, review the nine editable fields and press **Predict**.
+  To enter a scenario directly, open the Prediction view or choose **Start a manual prediction**.
+  Missing or invalid manual values stop scoring and show an error.
+- The saved model returns a probability and class at the Milestone 1 threshold
+  of 0.43. The archive finish appears separately for a known entry. Live SHAP
+  shows which inputs moved the probability, in percentage points.
+
+The form gets grid, qualifying rank, and constructor information through
+parameterized Neo4j reads using the existing graph schema. Local source CSVs
+supply those values when Neo4j data is unavailable. Recent form uses up to the
+five earlier appearances, including prior seasons. Both championship standings
+come from the previous completed Grand Prix in the same season. At the season
+opener, points start at zero and championship ranks are unavailable. The form
+shows training medians in gray for unavailable values, including unknown races.
+These editable defaults are scenario assumptions. Values outside the supported
+archive period should be treated as hypothetical.
+
+Live SHAP uses the same 50 training rows and Kernel SHAP settings as Milestone 1.
+The explanation includes the strongest positive and negative contributions,
+saved global SHAP findings, and available circuit facts from dates strictly
+before the race. If OpenRouter fails or changes a supplied fact, the app uses
+verified wording directly from those same inputs. The chat model never scores
+the prediction.
+
+Run the tests and the five historical cases with:
+
+```bash
+.venv-ms3/bin/python -m unittest discover -s tests
+.venv-ms3/bin/python -m evaluation.verify_prediction --graph --chat
+```
+
+The second command checks all 8,970 modeling rows against the saved notebook
+export, verifies the original SHAP background, and runs five live Neo4j and
+OpenRouter cases. It uses `reports/modeling_table.csv` as its comparison
+reference and writes the evidence to `reports/prediction_path_verification.json`.
+Omit `--graph --chat` to verify with local CSVs and SHAP only.
 
 ## Milestone 2 · Knowledge graph
 

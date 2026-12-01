@@ -16,7 +16,7 @@ from .intent_classifier import ROOT, EmbeddingClassifier
 
 
 def ask(session, question, config_path=ROOT / "config.txt", entities_only=False, *,
-        use_chat=True, chat_model=CHAT_MODEL, prompt_style="zero-shot"):
+        use_chat=True, chat_model=CHAT_MODEL, prompt_style="zero-shot", compare_model=None):
     turn = session.turn(question)
     trace = asdict(turn)
     if turn.status != "ready" or entities_only:
@@ -44,10 +44,14 @@ def ask(session, question, config_path=ROOT / "config.txt", entities_only=False,
         trace.update(answer=plan.accepted[0], answer_source="retrieved_rows")
         return trace
     messages = prompt(plan, prompt_style)
-    reply = generate_answer(plan, messages, chat_model, get_api_key())
+    key = get_api_key()
+    reply = generate_answer(plan, messages, chat_model, key)
     trace.update(asdict(reply), model=chat_model, prompt_style=prompt_style, prompt=messages)
     if reply.fallback_reason == "api_error":
         trace["message"] = "API connection error"
+    if compare_model is not None:
+        other = generate_answer(plan, messages, compare_model, key)
+        trace["comparison"] = {"model": compare_model, **asdict(other)}
     return trace
 
 

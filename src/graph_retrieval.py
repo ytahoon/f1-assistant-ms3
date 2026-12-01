@@ -55,7 +55,11 @@ def query_parameters(intent, entities):
 
 
 def run_query(session, intent, parameters):
-    template = ROOT / "graph" / TEMPLATES[intent]
+    return run_template(session, TEMPLATES[intent], parameters)
+
+
+def run_template(session, filename, parameters):
+    template = ROOT / "graph" / filename
     return session.run(Query(template.read_text(encoding="utf-8"), timeout=12), parameters).data()
 
 

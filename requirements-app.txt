@@ -1,0 +1,2 @@
+-r requirements-prediction.txt
+streamlit==1.68.0

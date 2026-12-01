@@ -49,10 +49,10 @@ ORDINALS = {
     word: rank for rank, word in enumerate(
         ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"), 1)
 }
-RANK_TOKEN = r"(\d{1,3})(?:st|nd|rd|th)?|(" + "|".join(ORDINALS) + ")"
+RANK_TOKEN = r"p?([+-]?\d+(?:\.\d+)?)(?:st|nd|rd|th)?|(" + "|".join(ORDINALS) + ")"
 RANK_CUES = {
-    "grid": r"(?:starts?|lines up|grid(?: position)?)",
-    "qualifying_position": r"(?:qualif(?:ies|ied)|qualifying (?:position|rank))",
+    "grid": r"(?:start(?:s|ing|ed)?|lines up|grid(?: position)?)",
+    "qualifying_position": r"(?:qualif(?:ies|ied)|qualifying(?: position| rank)?)",
 }
 
 
@@ -271,14 +271,18 @@ def extract(catalog, intent, question, previous=None, pending_issues=None):
         catalog.resolve_race(values, issues)
     if intent == PREDICTION:
         for slot, cue in RANK_CUES.items():
-            match = re.search(r"\b" + cue + r" (?:of |in |on )?(?:" + RANK_TOKEN + r")\b", text)
+            # A new driver or race should not inherit a hypothetical position.
+            if previous and not pending_issues and any(
+                key in previous and previous[key] != values.get(key)
+                for key in ("season", "race", "circuit", "race_id", "drivers")
+            ):
+                values.pop(slot, None)
+                issues.pop(slot, None)
+            match = re.search(
+                r"\b" + cue + r"\s*(?:(?:of|in|on|from)\s+|[:=]\s*)?(?:" + RANK_TOKEN + r")(?!\w|\.\d)",
+                question, re.IGNORECASE)
             if match:
-                rank = int(match[1]) if match[1] is not None else ORDINALS[match[2]]
-                if rank:
-                    values[slot] = rank
-                    issues.pop(slot, None)
-                else:
-                    issues[slot] = "Please give a positive starting or qualifying position."
+                values[slot] = float(match[1]) if match[1] is not None else ORDINALS[match[2].lower()]
 
     for slot in required:
         present = slot in values
