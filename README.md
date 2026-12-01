@@ -143,6 +143,35 @@ All responses that came back passed the fact-and-format check. The remaining six
 
 The evaluator saves the exact Aura contexts, each request and response, and a summary under `reports/chat_model_evaluation/`. First attempts remain visible after retries. The script checks the available free allowance before submitting a batch.
 
+## Prediction environment and manual input validation
+
+Install the pinned dependencies in the Milestone 3 environment.
+
+```bash
+source .venv-ms3/bin/activate
+python -m pip install -r requirements-prediction.txt
+python -m pip check
+python -m unittest discover -s tests -v
+```
+
+The requirements reuse the verified Milestone 1 package versions, including scikit-learn 1.8.0 and joblib 1.5.3. The saved bundle loads from `reports/models/podium_companion.joblib`.
+
+Use `predict_manual_podium(record)` from `src.inference` for the manual prediction form. All nine fields must have a finite numeric value within the following limits. Positions and race counts must be whole numbers. The limits are the observed feature ranges in the supplied 2003–2024 modeling data.
+
+| Feature | Allowed range | Type |
+| --- | --- | --- |
+| Starting grid | 1–24 | Whole number |
+| Qualifying position | 1–24 | Whole number |
+| Recent podium rate | 0–100% | Number |
+| Recent average finish | 1–24 | Number |
+| Past races used | 0–5 | Whole number |
+| Driver points before race | 0–549 | Number |
+| Driver championship position | 1–27 | Whole number |
+| Constructor points before race | 0–822 | Number |
+| Constructor championship position | 1–12 | Whole number |
+
+Missing fields, invalid ranges, fractional positions or race counts, and post-race fields raise a descriptive error before model scoring. The existing `predict_podium(record)` entry point supports partial records using the fitted imputer, as in Milestone 1. The notebook prediction cell also provides `predict_manual_podium` with the same checks.
+
 ## Milestone 2 · Knowledge graph
 
 Use the Python environment that has the `neo4j` driver installed. The loader reads its inputs from `Data/` and reads the connection settings from the local `config.txt` at the project root.
@@ -161,7 +190,9 @@ The original package recorded that fresh execution on 2 November 2026 passed all
 
 ## What changed from the uploaded enhanced notebook
 
-The original package documented four revised Markdown cells (2, 173, 244 and 266). The current folder reorganization changes the default data location in cell 5 and the setup paths in cell 2. The saved notebook already had no execution count in cell 3 and its code checksum differed from the historical run. The historical audit therefore applies to the original run.
+The original package documented four revised Markdown cells (2, 173, 244 and 266). The folder reorganization changes the default data location in cell 5 and the setup paths in cell 2. Cell 3 now uses the correct `pd` alias for pandas. Cell 250 adds the strict manual prediction entry point. The historical verification records apply to the original run.
+
+A fresh-kernel check of the corrected notebook passed all 182 code cells with zero warnings, using a temporary notebook and output folder. The selected model, features, thresholds, and epoch budgets matched the saved selection. Neural and logistic scores reproduced exactly, and the largest random forest score difference was 0.000171. The verification is recorded locally in `reports/prediction_setup_verification.json`.
 
 The chronological split, cleaning decisions, three analytical questions, nine final numeric features, model families, eight model configurations, neural architecture, epoch budget, experiments, thresholds, XAI and inference function are preserved. The report includes every notebook figure, a deliverable evidence map and an evaluation walkthrough.
 

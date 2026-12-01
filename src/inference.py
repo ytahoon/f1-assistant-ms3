@@ -1,4 +1,4 @@
-"""Inference function from the verified notebook, using its persisted fitted bundle."""
+"""Load the saved podium model and validate complete manual feature rows."""
 from pathlib import Path
 import joblib
 import numpy as np
@@ -6,7 +6,65 @@ import pandas as pd
 
 bundle = joblib.load(Path(__file__).resolve().parents[1] / "reports" / "models" / "podium_companion.joblib")
 
+# Bounds follow the modeling_table.csv input ranges for the supplied 2003–2024 data.
+INPUT_RANGES = {
+    "grid_for_analysis": (1, 24),
+    "qualifying_position": (1, 24),
+    "recent_podium_rate": (0, 100),
+    "recent_avg_finish": (1, 24),
+    "past_races_used": (0, 5),
+    "driver_points_before_race": (0, 549),
+    "driver_standing_before_race": (1, 27),
+    "constructor_points_before_race": (0, 822),
+    "constructor_standing_before_race": (1, 12),
+}
+INTEGER_INPUTS = {
+    "grid_for_analysis", "qualifying_position", "past_races_used",
+    "driver_standing_before_race", "constructor_standing_before_race",
+}
+
+
+def predict_manual_podium(record, fitted_bundle=None):
+    """Require every manual input to be present, finite, and within the documented range."""
+    fitted = bundle if fitted_bundle is None else fitted_bundle
+    if not isinstance(record, dict):
+        raise TypeError("Provide a dictionary of pre-race features.")
+    numeric = fitted["numeric_features"]
+    required = numeric + (["constructorId"] if fitted["include_constructor"] else [])
+    unexpected = set(record) - set(required)
+    if unexpected:
+        raise ValueError("Unexpected or post-race fields: " + ", ".join(sorted(unexpected)))
+    values = {}
+    for feature in required:
+        value = record.get(feature)
+        if not pd.api.types.is_scalar(value) or value is None or pd.isna(value):
+            raise ValueError(feature + " is required.")
+        if isinstance(value, str):
+            value = value.strip()
+            if value in ("", r"\N"):
+                raise ValueError(feature + " is required.")
+        if feature == "constructorId":
+            values[feature] = value
+            continue
+        if isinstance(value, (bool, np.bool_)):
+            raise ValueError(feature + " must be numeric.")
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError(feature + " must be numeric.") from None
+        if not np.isfinite(number):
+            raise ValueError(feature + " must be a finite number.")
+        lower, upper = INPUT_RANGES[feature]
+        if not lower <= number <= upper:
+            raise ValueError(f"{feature} must be between {lower} and {upper}.")
+        if feature in INTEGER_INPUTS and not number.is_integer():
+            raise ValueError(feature + " must be a whole number.")
+        values[feature] = number
+    return predict_podium(values, fitted_bundle=fitted)
+
+
 def predict_podium(record, fitted_bundle=None):
+    """Score a complete or partial row using the fitted Milestone 1 imputer."""
     fitted = bundle if fitted_bundle is None else fitted_bundle
     if not isinstance(record, dict):
         raise TypeError("Provide a dictionary of pre-race features.")

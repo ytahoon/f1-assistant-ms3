@@ -44,6 +44,9 @@ def main():
     loader = 'data_folder = Path(os.environ.get("F1_DATA_DIR", "Data"))'
     assert source[2].count(loader) == 1
     source[2] = source[2].replace(loader, loader.replace('"Data"', '"F1 Data"'))
+    # Manual validation is an additive entry point. Preserve the historical model-code comparison.
+    marker = "\n\n# Complete manual rows use the observed 2003–2024 ranges.\n"
+    source = [cell.split(marker)[0] for cell in source]
     zip_sha = hashlib.sha256("\n\n".join(source).encode()).hexdigest()
     assert zip_sha == origin["original_analysis_code_sha256"] == origin["executed_analysis_code_sha256"]
     assert nb.metadata.verification.analysis_code_sha256 in {code_sha, zip_sha}
